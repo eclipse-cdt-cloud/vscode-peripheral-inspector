@@ -22,6 +22,7 @@ import { TreeNotification, TreeTerminatedEvent } from '../../../common/notificat
 import { PeripheralTreeDataProvider } from '../../../views/peripheral/peripheral-data-provider';
 import * as xmlWriter from 'xmlbuilder2';
 import { XMLBuilder } from 'xmlbuilder2/lib/interfaces';
+import { READ_FAILED_DISPLAY } from '../../../common/format';
 import { hexFormat } from '../../../utils';
 import { PeripheralConfigurationProvider } from './peripheral-configuration-provider';
 
@@ -147,7 +148,7 @@ export class PeripheralDataTracker {
         registerElement.att('name', item.name);
         registerElement.att('address', `${hexFormat(item.address)}`);
         registerElement.att('size', item.size.toString());
-        registerElement.att('value', `${hexFormat(item.currentValue)}`);
+        registerElement.att('value', item.readFailed ? READ_FAILED_DISPLAY : `${hexFormat(item.currentValue)}`);
 
         const childNodes = await this.getChildren(node);
         await Promise.all(
@@ -174,7 +175,7 @@ export class PeripheralDataTracker {
         const fieldElement = parentElement.ele('bitfield');
         fieldElement.att('name', item.name);
         fieldElement.att('bitrange', `[${rangeend}:${rangestart}]`);
-        fieldElement.att('value', `${hexFormat(item.currentValue)}`);
+        fieldElement.att('value', item.readFailed ? READ_FAILED_DISPLAY : `${hexFormat(item.currentValue)}`);
     }
 
     public async exportNodeToXml(

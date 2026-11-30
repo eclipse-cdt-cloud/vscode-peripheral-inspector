@@ -7,7 +7,7 @@
 
 import { CDTTreeResourceConverter, CDTTreeConverterContext, CDTTreeItem, CDTTreeTableColumn, EditableData, CDTTreeTableActionColumnCommand, EditableEnumDataOption } from '@eclipse-cdt-cloud/vscode-ui-components';
 import { AccessType, IEnumeratedValue } from '../../api-types';
-import { PeripheralTreeNodeDTOs, PeripheralBaseNodeDTO, PeripheralSessionNodeDTO, PeripheralNodeDTO, formatValue, PeripheralRegisterNodeDTO, PeripheralRegisterNodeContextValue, NumberFormat, PeripheralClusterNodeDTO, PeripheralFieldNodeDTO, PeripheralFieldNodeContextValue } from '../../common';
+import { PeripheralTreeNodeDTOs, PeripheralBaseNodeDTO, PeripheralSessionNodeDTO, PeripheralNodeDTO, formatValue, PeripheralRegisterNodeDTO, PeripheralRegisterNodeContextValue, NumberFormat, PeripheralClusterNodeDTO, PeripheralFieldNodeDTO, PeripheralFieldNodeContextValue, READ_FAILED_DISPLAY } from '../../common';
 import { Commands } from '../../manifest';
 import { hexFormat, binaryFormat, extractBits } from '../../utils';
 import { CommandDefinition } from '@eclipse-cdt-cloud/vscode-ui-components/lib/vscode/webview-types';
@@ -193,14 +193,23 @@ export class PeripheralRegisterNodeConverter implements CDTTreeResourceConverter
     }
 
     private hasHighlight(resource: PeripheralRegisterNodeDTO): boolean {
+        if (resource.readFailed) {
+            return false;
+        }
         return resource.previousValue !== resource.currentValue;
     }
 
     private getValue(resource: PeripheralRegisterNodeDTO, context: CDTTreeConverterContext<PeripheralTreeNodeDTOs>): string {
+        if (resource.readFailed) {
+            return READ_FAILED_DISPLAY;
+        }
         return this.formatValue(resource, resource.currentValue, PeripheralTreeNodeDTOs.getFormat(resource.id, context.assignedResources));
     }
 
-    private isEditable(contextValue: PeripheralRegisterNodeContextValue): boolean {
+    private isEditable(resource: PeripheralRegisterNodeDTO, contextValue: PeripheralRegisterNodeContextValue): boolean {
+        if (resource.readFailed) {
+            return false;
+        }
         return contextValue === 'registerRW';
     }
 
@@ -213,7 +222,7 @@ export class PeripheralRegisterNodeConverter implements CDTTreeResourceConverter
     private getColumns(resource: PeripheralRegisterNodeDTO, context: CDTTreeConverterContext<PeripheralTreeNodeDTOs>): Record<string, CDTTreeTableColumn> {
         const value = this.getValue(resource, context);
         const contextValue = this.getContextValue(resource);
-        const edit = this.isEditable(contextValue) ? this.getEdit(resource, value) : undefined;
+        const edit = this.isEditable(resource, contextValue) ? this.getEdit(resource, value) : undefined;
         const commands = this.getCommands(resource, contextValue, edit, context);
 
         return {
@@ -248,11 +257,17 @@ export class PeripheralRegisterNodeConverter implements CDTTreeResourceConverter
         let mds = '';
 
         const address = `${hexFormat(resource.address)}`;
-        const formattedValue = this.formatValue(resource, resource.currentValue, PeripheralTreeNodeDTOs.getFormat(resource.id, context.assignedResources));
+        const formattedValue = resource.readFailed
+            ? READ_FAILED_DISPLAY
+            : this.formatValue(resource, resource.currentValue, PeripheralTreeNodeDTOs.getFormat(resource.id, context.assignedResources));
         const roLabel = resource.accessType === AccessType.ReadOnly ? '(Read Only)' : undefined;
 
         mds += `**${resource.name}@${address}**${roLabel ? ` ${roLabel}` : ''}\n\n`;
         mds += `**Value:** ${formattedValue}\n\n`;
+
+        if (resource.readFailed) {
+            return mds;
+        }
 
         if (resource.accessType !== AccessType.WriteOnly) {
             const resetValue = this.formatValue(resource, resource.resetValue, PeripheralTreeNodeDTOs.getFormat(resource.id, context.assignedResources));
@@ -294,7 +309,9 @@ export class PeripheralRegisterNodeConverter implements CDTTreeResourceConverter
                 field.format !== NumberFormat.Auto ? field.format
                     : resource.format !== NumberFormat.Auto ? resource.format
                         : field.format !== NumberFormat.Auto ? field.format : PeripheralTreeNodeDTOs.getFormat(resource.id, context.assignedResources);
-            const value = fieldFormatter.formatValue(field, field.currentValue, format, true);
+            const value = field.readFailed
+                ? READ_FAILED_DISPLAY
+                : fieldFormatter.formatValue(field, field.currentValue, format, true);
 
             mds += `| ${field.name} | &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | ${range} | `
                 + `${value} |\n`;
@@ -397,10 +414,16 @@ export class PeripheralFieldNodeConverter implements CDTTreeResourceConverter<Pe
     }
 
     private hasHighlight(resource: PeripheralFieldNodeDTO): boolean {
+        if (resource.readFailed) {
+            return false;
+        }
         return resource.previousValue !== resource.currentValue;
     }
 
     private getValue(resource: PeripheralFieldNodeDTO, context: CDTTreeConverterContext<PeripheralTreeNodeDTOs>): string {
+        if (resource.readFailed) {
+            return READ_FAILED_DISPLAY;
+        }
         return this.formatValue(resource, resource.currentValue, PeripheralTreeNodeDTOs.getFormat(resource.id, context.assignedResources));
     }
 
@@ -408,7 +431,10 @@ export class PeripheralFieldNodeConverter implements CDTTreeResourceConverter<Pe
         return contextValue === 'field' || contextValue === 'fieldRO';
     }
 
-    private isEditable(contextValue: PeripheralFieldNodeContextValue): boolean {
+    private isEditable(resource: PeripheralFieldNodeDTO, contextValue: PeripheralFieldNodeContextValue): boolean {
+        if (resource.readFailed) {
+            return false;
+        }
         return contextValue === 'field' || contextValue === 'fieldWO';
     }
 
@@ -434,7 +460,7 @@ export class PeripheralFieldNodeConverter implements CDTTreeResourceConverter<Pe
     private getColumns(resource: PeripheralFieldNodeDTO, context: CDTTreeConverterContext<PeripheralTreeNodeDTOs>): Record<string, CDTTreeTableColumn> {
         const value = this.getValue(resource, context);
         const contextValue = this.getContextValue(resource);
-        const edit = this.isEditable(contextValue) ? this.getEdit(resource, value, context) : undefined;
+        const edit = this.isEditable(resource, contextValue) ? this.getEdit(resource, value, context) : undefined;
         const commands = this.getCommands(resource, contextValue, edit, context);
 
         return {
@@ -504,11 +530,17 @@ export class PeripheralFieldNodeConverter implements CDTTreeResourceConverter<Pe
             return mds;
         }
 
-        const formattedValue = this.formatValue(resource, resource.currentValue, PeripheralTreeNodeDTOs.getFormat(resource.id, context.assignedResources), true);
+        const formattedValue = resource.readFailed
+            ? READ_FAILED_DISPLAY
+            : this.formatValue(resource, resource.currentValue, PeripheralTreeNodeDTOs.getFormat(resource.id, context.assignedResources), true);
         const roLabel = resource.accessType === AccessType.ReadOnly ? '(Read Only)' : undefined;
 
         mds += `**${resource.name}@${address}**${roLabel ? ` ${roLabel}` : ''}\n\n`;
         mds += `**Value:** ${formattedValue}\n\n`;
+
+        if (resource.readFailed) {
+            return mds;
+        }
 
         if (resource.accessType !== AccessType.WriteOnly) {
             const resetValue = this.formatValue(resource, resource.resetValue, PeripheralTreeNodeDTOs.getFormat(resource.id, context.assignedResources), true);

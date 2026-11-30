@@ -30,6 +30,8 @@ export class PeripheralFieldNode extends PeripheralBaseNode {
     private enumerationMap: any;
     private previousValue?: number;
     private currentValue?: number;
+    /** Mirrors the parent register. A failed register read makes this field read-only in the view. */
+    public readFailed = false;
 
     constructor(public parent: PeripheralRegisterNode, protected options: FieldOptions) {
         super(parent);
@@ -100,6 +102,9 @@ export class PeripheralFieldNode extends PeripheralBaseNode {
     }
 
     public async performUpdate(value?: string): Promise<boolean> {
+        if (this.parent.readFailed) {
+            return false;
+        }
         if (this.enumeration) {
             let numval = value && this.enumerationValues.includes(value) ? this.enumerationMap[value] : undefined;
             if (numval === undefined) {
@@ -134,10 +139,21 @@ export class PeripheralFieldNode extends PeripheralBaseNode {
     }
 
     public async updateData(context?: UpdateDataContext): Promise<boolean> {
+        const failed = this.parent.readFailed;
+        if (failed) {
+            if (!this.readFailed) {
+                context?.changes?.push(this);
+            }
+            this.readFailed = true;
+            return true;
+        }
+
+        const wasFailed = this.readFailed;
+        this.readFailed = false;
         this.previousValue = this.currentValue;
         this.currentValue = this.getCurrentValue();
 
-        if (this.previousValue !== this.currentValue) {
+        if (wasFailed || this.previousValue !== this.currentValue) {
             context?.changes?.push(this);
         }
         return true;
@@ -192,6 +208,7 @@ export class PeripheralFieldNode extends PeripheralBaseNode {
             parentAddress: this.parent.getAddress(),
             previousValue: this.previousValue,
             currentValue: this.getCurrentValue(),
+            readFailed: this.readFailed,
             resetValue: this.getResetValue(),
         });
     }

@@ -29,9 +29,13 @@ export class PeripheralNode extends PeripheralBaseNode {
     public readonly size: number;
     public readonly resetValue: number;
     protected addrRanges: AddrRange[];
+    /** Register ranges before gap merging. A failed merged read is split back into these. */
+    private preciseRanges: AddrRange[] = [];
 
     private previousValue: number[] = [];
     private currentValue: number[] = [];
+    /** Parallel to `currentValue`. True means that byte's last read threw. */
+    private readFailedBytes: boolean[] = [];
 
     constructor(public gapThreshold: number, protected options: PeripheralOptions, parent: PeripheralTreeForSession) {
         super(parent);
@@ -92,6 +96,20 @@ export class PeripheralNode extends PeripheralBaseNode {
             out[i] = byte;
         }
         return out;
+    }
+
+    /** True when any byte of this range belongs to a memory read that threw. */
+    public isRangeReadFailed(offset: number, size: number): boolean {
+        if (offset < 0 || size <= 0) {
+            return false;
+        }
+        const end = offset + size;
+        for (let i = offset; i < end; i++) {
+            if (this.readFailedBytes[i]) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public getAddress(offset: number): number {
@@ -162,8 +180,18 @@ export class PeripheralNode extends PeripheralBaseNode {
             this.currentValue = next;
         }
 
+        if (this.readFailedBytes.length !== this.totalLength) {
+            const next = new Array<boolean>(this.totalLength);
+            const copyLength = Math.min(this.readFailedBytes.length, this.totalLength);
+            for (let i = 0; i < copyLength; i++) {
+                next[i] = this.readFailedBytes[i];
+            }
+            this.readFailedBytes = next;
+        }
+
         if (this.session) {
-            return MemUtils.readMemoryChunks(this.session, this.baseAddress, this.addrRanges, this.currentValue);
+            return MemUtils.readMemoryChunks(
+                this.session, this.baseAddress, this.addrRanges, this.currentValue, this.readFailedBytes, this.preciseRanges);
         } else {
             return [];
         }
@@ -174,6 +202,8 @@ export class PeripheralNode extends PeripheralBaseNode {
         this.children.map((child) => child.collectRanges(addresses));
         addresses.sort((a, b) => (a.base < b.base) ? -1 : ((a.base > b.base) ? 1 : 0));
         addresses.map((r) => r.base += this.baseAddress);
+        // Copy before gap merging mutates length on the first range of each run.
+        this.preciseRanges = addresses.map((r) => new AddrRange(r.base, r.length));
 
         const maxGap = this.gapThreshold;
         let ranges: AddrRange[] = [];
