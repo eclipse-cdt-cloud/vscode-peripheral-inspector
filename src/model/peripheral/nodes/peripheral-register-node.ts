@@ -33,6 +33,8 @@ export class PeripheralRegisterNode extends ClusterOrRegisterBaseNode {
     private hexLength: number;
     private currentValue: number;
     private previousValue?: number;
+    /** True after the memory read for this register throws. Cleared by a later successful read. */
+    public readFailed = false;
 
     constructor(public parent: PeripheralNode | PeripheralClusterNode, protected options: PeripheralRegisterOptions) {
         super(parent);
@@ -67,6 +69,9 @@ export class PeripheralRegisterNode extends ClusterOrRegisterBaseNode {
     }
 
     public async updateBits(offset: number, width: number, value: number): Promise<boolean> {
+        if (this.readFailed) {
+            return false;
+        }
         const limit = Math.pow(2, width);
         if (value > limit) {
             throw Error(`Value entered is invalid. Maximum value for this field is ${limit - 1} (${hexFormat(limit - 1, 0)})`);
@@ -99,6 +104,9 @@ export class PeripheralRegisterNode extends ClusterOrRegisterBaseNode {
     }
 
     public async performUpdate(value?: string): Promise<boolean> {
+        if (this.readFailed) {
+            return false;
+        }
         const val = value ?? await vscode.window.showInputBox({ prompt: 'Enter new value: (prefix hex with 0x, binary with 0b)', value });
         if (typeof val === 'string') {
             const numval = parseInteger(val);
@@ -118,7 +126,7 @@ export class PeripheralRegisterNode extends ClusterOrRegisterBaseNode {
     }
 
     private async updateValueInternal(value: number): Promise<boolean> {
-        if (!vscode.debug.activeDebugSession) {
+        if (this.readFailed || !vscode.debug.activeDebugSession) {
             return false;
         }
 
@@ -131,28 +139,38 @@ export class PeripheralRegisterNode extends ClusterOrRegisterBaseNode {
 
     public async updateData(context?: UpdateDataContext): Promise<boolean> {
         const bc = this.size / 8;
-        const bytes = this.parent.getBytes(this.offset, bc);
-        if (bytes.length >= bc) {
-            const buffer = Buffer.from(bytes);
-            this.previousValue = this.currentValue;
-
-            switch (bc) {
-                case 1:
-                    this.currentValue = buffer.readUInt8(0);
-                    break;
-                case 2:
-                    this.currentValue = buffer.readUInt16LE(0);
-                    break;
-                case 4:
-                    this.currentValue = buffer.readUInt32LE(0);
-                    break;
-                default:
-                    vscode.debug.activeDebugConsole.appendLine(`Register ${this.name} has invalid size: ${this.size}. Should be 8, 16 or 32.`);
-                    break;
-            }
-
-            if (this.previousValue !== this.currentValue) {
+        const failed = this.parent.isRangeReadFailed(this.offset, bc);
+        if (failed) {
+            if (!this.readFailed) {
                 context?.changes?.push(this);
+            }
+            this.readFailed = true;
+        } else {
+            const bytes = this.parent.getBytes(this.offset, bc);
+            if (bytes.length >= bc) {
+                const wasFailed = this.readFailed;
+                this.readFailed = false;
+                const buffer = Buffer.from(bytes);
+                this.previousValue = this.currentValue;
+
+                switch (bc) {
+                    case 1:
+                        this.currentValue = buffer.readUInt8(0);
+                        break;
+                    case 2:
+                        this.currentValue = buffer.readUInt16LE(0);
+                        break;
+                    case 4:
+                        this.currentValue = buffer.readUInt32LE(0);
+                        break;
+                    default:
+                        vscode.debug.activeDebugConsole.appendLine(`Register ${this.name} has invalid size: ${this.size}. Should be 8, 16 or 32.`);
+                        break;
+                }
+
+                if (wasFailed || this.previousValue !== this.currentValue) {
+                    context?.changes?.push(this);
+                }
             }
         }
 
@@ -225,6 +243,7 @@ export class PeripheralRegisterNode extends ClusterOrRegisterBaseNode {
             name: this.name,
             previousValue: this.previousValue,
             currentValue: this.currentValue,
+            readFailed: this.readFailed,
             resetValue: this.resetValue,
             offset: this.offset,
             size: this.size,

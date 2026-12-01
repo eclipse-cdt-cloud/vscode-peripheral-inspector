@@ -154,6 +154,8 @@ export interface PeripheralFieldNodeDTO extends PeripheralBaseNodeDTO, FieldOpti
     previousValue?: number;
     currentValue: number;
     resetValue: number;
+    /** True when the parent register's memory read failed. The displayed value is then a marker, not the field bits. */
+    readFailed?: boolean;
 }
 export namespace PeripheralFieldNodeDTO {
     export const Type = 'peripheral-field-node';
@@ -182,6 +184,8 @@ export interface PeripheralRegisterNodeDTO extends ClusterOrRegisterBaseNodeDTO,
     offset: number;
     size: number;
     address: number;
+    /** True when the last memory read of this register threw. The displayed value is then a marker, not `currentValue`. */
+    readFailed?: boolean;
 }
 export namespace PeripheralRegisterNodeDTO {
     export const Type = 'peripheral-register-node';

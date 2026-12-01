@@ -14,6 +14,9 @@ export enum NumberFormat {
     Binary
 }
 
+/** Shown when a memory read fails. This is a marker, not a register value. */
+export const READ_FAILED_DISPLAY = '????????';
+
 export function formatValue(value: number, hexLength: number, format: NumberFormat): string {
     switch (format) {
         case NumberFormat.Decimal:
