@@ -291,7 +291,11 @@ export class SVDParser {
                     throw new Error(`SVD error: Invalid 'derivedFrom' "${derivedFrom}" for register "${nm}"`);
                 }
                 // We are supposed to preserve all but the addressOffset, but the following should work
-                const combined = { ...from, ...r };
+                const combined = {
+                    ...from,
+                    ...r,
+                    $: { ...from.$, ...r.$ }
+                };
                 delete combined.$.derivedFrom;          // No need to keep this anymore
                 combined.$._derivedFrom = derivedFrom;  // Save a backup for debugging
                 localRegisterMap[nm] = combined;
