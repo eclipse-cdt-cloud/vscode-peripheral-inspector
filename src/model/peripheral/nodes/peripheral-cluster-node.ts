@@ -10,7 +10,7 @@ import { AccessType, ClusterOptions, EnumerationMap } from '../../../api-types';
 import { NodeSetting } from '../../../common';
 import { NumberFormat } from '../../../common/format';
 import { PeripheralClusterNodeDTO } from '../../../common/peripheral-dto';
-import { ClusterOrRegisterBaseNode, compareByOffset, PeripheralBaseNode } from './base-node';
+import { ClusterOrRegisterBaseNode, compareByOffset, PeripheralBaseNode, UpdateDataContext } from './base-node';
 import { PeripheralNode } from './peripheral-node';
 import { PeripheralRegisterNode as PeripheralRegisterNode } from './peripheral-register-node';
 
@@ -70,6 +70,10 @@ export class PeripheralClusterNode extends ClusterOrRegisterBaseNode {
         return this.parent.getBytes(this.offset + offset, size);
     }
 
+    public isRangeReadFailed(offset: number, size: number): boolean {
+        return this.parent.isRangeReadFailed(this.offset + offset, size);
+    }
+
     public getAddress(offset: number): number {
         return this.parent.getAddress(this.offset + offset);
     }
@@ -86,8 +90,8 @@ export class PeripheralClusterNode extends ClusterOrRegisterBaseNode {
         }
     }
 
-    public async updateData(): Promise<boolean> {
-        await Promise.all(this.children.map(child => child.updateData()));
+    public async updateData(context?: UpdateDataContext): Promise<boolean> {
+        await Promise.all(this.children.map(child => child.updateData(context)));
         return true;
     }
 
