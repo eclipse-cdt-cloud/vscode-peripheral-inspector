@@ -36,6 +36,7 @@ export class PeripheralTreeForSession extends PeripheralBaseNode {
     private interruptTable?: InterruptTable;
 
     private loaded = false;
+    private savedStateRestored = false;
     private errMessage = 'No SVD file loaded';
     private svdUri: vscode.Uri | undefined;
 
@@ -338,6 +339,7 @@ export class PeripheralTreeForSession extends PeripheralBaseNode {
         }
 
         this.peripherals = [];
+        this.savedStateRestored = false;
         this.refresh();
 
         this.onSessionTerminated.forEach(disposable => disposable.dispose());
@@ -361,6 +363,9 @@ export class PeripheralTreeForSession extends PeripheralBaseNode {
                 }
             });
             this.peripherals.sort(PeripheralNodeSort.compare);
+            if (this.loaded) {
+                this.savedStateRestored = true;
+            }
             this.refresh();
         } catch (error) {
             this.errMessage = `Unable to parse definition file ${svdPath}: ${(error as Error).message}`;
@@ -373,8 +378,11 @@ export class PeripheralTreeForSession extends PeripheralBaseNode {
     }
 
     public sessionTerminated(context: vscode.ExtensionContext): void {
-        const state = this.saveState();
-        this.saveSvdState(state, context);
+        if (this.savedStateRestored) {
+            const state = this.saveState();
+            this.saveSvdState(state, context);
+        }
+        this.savedStateRestored = false;
         this.setSessionStatus(DebugSessionStatus.Terminated);
         this.onSessionTerminated.forEach(disposable => disposable.dispose());
         this.onSessionTerminated = [];
